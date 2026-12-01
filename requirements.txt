@@ -1,0 +1,8 @@
+streamlit
+pandas
+plotly
+wordcloud
+matplotlib
+scikit-learn
+openpyxl
+Sastrawi
