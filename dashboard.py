@@ -4,6 +4,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from wordcloud import WordCloud
 import matplotlib.pyplot as plt
+from matplotlib.colors import rgb2hex
 import io
 import re
 
@@ -16,8 +17,7 @@ st.markdown("""
     <style>
     .main-title { font-size: 36px; font-weight: bold; color: #b91d22; text-align: center; margin-bottom: 20px; }
     .sub-title { font-size: 18px; text-align: center; color: #555; margin-bottom: 30px; }
-    
-    /* CSS untuk bikin kotak metrik ringkasan */
+
     .metric-box {
         border: 1px solid #e0e0e0;
         border-radius: 10px;
@@ -28,6 +28,19 @@ st.markdown("""
     }
     .metric-title { font-size: 14px; color: #666; margin-bottom: 5px; }
     .metric-value { font-size: 28px; font-weight: bold; color: #333; }
+
+    .legal-quote {
+        font-size: 11px;
+        color: #555;
+        text-align: justify;
+        line-height: 1.4;
+        padding: 10px;
+        background-color: #f8f8f8;
+        border-left: 3px solid #b91d22;
+        border-radius: 5px;
+        margin-top: 10px;
+        font-style: italic;
+    }
     </style>
 """, unsafe_allow_html=True)
 
@@ -37,12 +50,11 @@ st.markdown("""
 TOPIK_MAP = {1: 'Pembangunan', 2: 'Ekonomi', 3: 'Politik'}
 
 KATA_DIBUANG = set([
-    "kdmp", "kopdes", "koperasi", "merah", "putih", "desa", "kelurahan", 
-    "program", "pemerintah", "indonesia", "prabowo", "mbg", "yg", "yang", 
+    "kdmp", "kopdes", "koperasi", "merah", "putih", "desa", "kelurahan",
+    "program", "pemerintah", "indonesia", "prabowo", "mbg", "yg", "yang",
     "dan", "di", "ke", "dari", "untuk", "dengan", "ini", "itu", "adalah"
 ])
 
-# Memuat Kamus Sentimen
 def load_kamus_excel(filepath):
     df_pos = pd.read_excel(filepath, sheet_name='Positif')
     df_neg = pd.read_excel(filepath, sheet_name='Negatif')
@@ -56,9 +68,9 @@ def load_kamus_excel(filepath):
 try:
     KAMUS_POS, KAMUS_NEG, KATA_NEGASI, KATA_PENGUAT = load_kamus_excel('kamus_sentimen_indonesia.xlsx')
 except:
-    st.warning("File kamus_sentimen_indonesia.xlsx tidak ditemukan. Fitur analisis teks baru mungkin tidak akurat.")
+    st.warning("File kamus_sentimen_indonesia.xlsx tidak ditemukan.")
+    KAMUS_POS, KAMUS_NEG, KATA_NEGASI, KATA_PENGUAT = {}, {}, set(), set()
 
-# Kamus Stance
 kata_dukung = set(['bagus', 'baik', 'setuju', 'dukung', 'bantu', 'manfaat', 'maju', 'sukses', 'apresiasi', 'semangat', 'lanjutkan', 'mendukung', 'bermanfaat', 'sejahtera', 'makmur'])
 kata_tentang = set(['tolak', 'kritik', 'protes', 'kecewa', 'gagal', 'buruk', 'jelek', 'parah', 'korup', 'bohong', 'rugi', 'mahal', 'hentikan', 'batal', 'menolak', 'mengkritik', 'merugikan', 'mubazir', 'sia-sia'])
 
@@ -87,10 +99,10 @@ def prediksi_stance(teks):
     negasi = False
     for kata in kata_list:
         if kata in KATA_NEGASI: negasi = True; continue
-        if kata in kata_dukung: 
+        if kata in kata_dukung:
             skor_t += 1 if negasi else 0
             skor_d += 0 if negasi else 1
-        elif kata in kata_tentang: 
+        elif kata in kata_tentang:
             skor_d += 1 if negasi else 0
             skor_t += 0 if negasi else 1
         negasi = False
@@ -101,7 +113,12 @@ def prediksi_stance(teks):
     return "Menentang"
 
 def get_template_excel():
-    template_df = pd.DataFrame({'teks_bersih': ['contoh teks bersih'], 'Topik_Utama (Angka)': [1], 'Sentimen': ['Positif'], 'Stance': ['Mendukung']})
+    template_df = pd.DataFrame({
+        'teks_bersih': ['contoh teks bersih'],
+        'Topik_Utama (Angka)': [1],
+        'Sentimen': ['Positif'],
+        'Stance': ['Mendukung']
+    })
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine='openpyxl') as writer:
         template_df.to_excel(writer, index=False, sheet_name='Data')
@@ -113,24 +130,60 @@ def load_default_data():
         df = pd.read_excel('hasil_akhir_per_topik.xlsx')
         if 'Topik_Utama (Angka)' in df.columns:
             df['Topik'] = df['Topik_Utama (Angka)'].map(TOPIK_MAP)
-        else: df['Topik'] = 'Tidak Diketahui'
+        else:
+            df['Topik'] = 'Tidak Diketahui'
         return df.dropna(subset=['teks_bersih', 'Topik', 'Stance', 'Sentimen'])
-    except: return None
+    except:
+        return None
 
 def process_uploaded_file(uploaded_file):
     try:
         df = pd.read_excel(uploaded_file)
         if 'Topik_Utama (Angka)' in df.columns:
             df['Topik'] = df['Topik_Utama (Angka)'].map(TOPIK_MAP)
-        elif 'Topik' not in df.columns: df['Topik'] = 'Tidak Diketahui'
+        elif 'Topik' not in df.columns:
+            df['Topik'] = 'Tidak Diketahui'
         return df.dropna(subset=['teks_bersih'])
-    except: return None
+    except:
+        return None
 
-def plot_wordcloud(text, title, colormap):
-    if not text.strip(): st.info(f"Belum ada data."); return
-    wc = WordCloud(width=800, height=400, background_color='white', colormap=colormap, max_words=100, collocations=False, stopwords=KATA_DIBUANG).generate(text)
-    fig, ax = plt.subplots(figsize=(10, 5))
+# ============================================================
+# FUNGSI WORDCLOUD (GELAP & KATA DOMINAN BESAR)
+# ============================================================
+def plot_wordcloud(text, title, colormap, faktor_gelap=0.45):
+    if not text.strip():
+        st.info("Belum ada data.")
+        return
+
+    cmap = plt.get_cmap(colormap)
+
+    def color_func_gelap(word, font_size, position, orientation,
+                         random_state=None, **kwargs):
+        idx = (hash(word) % 1000) / 1000.0
+        r, g, b, _ = cmap(idx)
+        r, g, b = r * faktor_gelap, g * faktor_gelap, b * faktor_gelap
+        return rgb2hex((r, g, b))
+
+    wc = WordCloud(
+        width=1000,
+        height=500,
+        background_color='white',
+        max_words=80,
+        random_state=42,
+        collocations=False,
+        stopwords=KATA_DIBUANG,
+        prefer_horizontal=0.9,
+        min_font_size=14,
+        max_font_size=150,
+        relative_scaling=0.3,
+        contour_width=0,
+        margin=3,
+        color_func=color_func_gelap
+    ).generate(text)
+
+    fig, ax = plt.subplots(figsize=(10, 4.5))
     ax.imshow(wc, interpolation='bilinear')
+    ax.set_title(title, fontsize=14, fontweight='bold')
     ax.axis('off')
     st.pyplot(fig)
 
@@ -138,18 +191,27 @@ def plot_wordcloud(text, title, colormap):
 # 3. HEADER
 # ============================================================
 st.markdown('<div class="main-title">Dashboard Analisis Opini Program Kopdes Merah Putih</div>', unsafe_allow_html=True)
-st.markdown('<div class="sub-title">Visualisasi Data Twitter/X (LDA Topik, Sentimen Tunggal, dan Stance)</div>', unsafe_allow_html=True)
+st.markdown('<div class="sub-title">Visualisasi Data Twitter/X (LDA Topik, Mltilabel Sentimen dan Stance)</div>', unsafe_allow_html=True)
 
 # ============================================================
 # 4. SIDEBAR
 # ============================================================
-# LOGO KOPDES
 try:
     st.sidebar.image("logo_kopdes.jpg", use_container_width=True)
 except:
-    st.sidebar.warning("Logo tidak ditemukan. Pastikan file 'logo_kopdes.jpg' ada di folder.")
+    st.sidebar.warning("Logo tidak ditemukan.")
 
 st.sidebar.markdown("<h3 style='text-align: center; color: #b91d22;'>KOPDES MERAH PUTIH</h3>", unsafe_allow_html=True)
+
+st.sidebar.markdown(
+    """
+    <div class="legal-quote">
+        "Setiap orang yang secara melawan hukum melakukan perbuatan memperkaya diri sendiri atau orang lain atau suatu korporasi yang merugikan keuangan negara atau perekonomian negara, dipidana dengan pidana penjara seumur hidup atau pidana penjara..."
+    </div>
+    """,
+    unsafe_allow_html=True
+)
+
 st.sidebar.divider()
 
 # A. Analisis Teks Realtime
@@ -162,13 +224,10 @@ if st.sidebar.button("Analisis Teks", use_container_width=True):
     else:
         teks_bersih = input_teks.lower()
         teks_bersih = re.sub(r'[^\w\s]', '', teks_bersih)
-        
         hasil_sentimen = prediksi_sentimen(teks_bersih)
         hasil_stance = prediksi_stance(teks_bersih)
-        
         warna_sentimen = "#3498DB" if hasil_sentimen == "Positif" else "#E74C3C"
         warna_stance = "#2ECC71" if hasil_stance == "Mendukung" else "#F39C12"
-        
         st.sidebar.success("Hasil Prediksi:")
         st.sidebar.markdown(f"**Sentimen:** <span style='color:{warna_sentimen}; font-size:18px; font-weight:bold;'>{hasil_sentimen}</span>", unsafe_allow_html=True)
         st.sidebar.markdown(f"**Stance:** <span style='color:{warna_stance}; font-size:18px; font-weight:bold;'>{hasil_stance}</span>", unsafe_allow_html=True)
@@ -203,7 +262,11 @@ topik_pilihan = st.sidebar.multiselect("Pilih Topik:", df['Topik'].unique(), def
 stance_pilihan = st.sidebar.multiselect("Pilih Stance:", df['Stance'].unique(), default=df['Stance'].unique())
 sentimen_pilihan = st.sidebar.multiselect("Pilih Sentimen:", df['Sentimen'].unique(), default=df['Sentimen'].unique())
 
-df_filtered = df[(df['Topik'].isin(topik_pilihan)) & (df['Stance'].isin(stance_pilihan)) & (df['Sentimen'].isin(sentimen_pilihan))]
+df_filtered = df[
+    (df['Topik'].isin(topik_pilihan)) &
+    (df['Stance'].isin(stance_pilihan)) &
+    (df['Sentimen'].isin(sentimen_pilihan))
+]
 
 st.sidebar.divider()
 
@@ -211,9 +274,9 @@ st.sidebar.divider()
 st.sidebar.subheader("📝 Sampel Data (50 Baris)")
 with st.sidebar.expander("Lihat Tabel Data"):
     cols_to_show = ['teks_bersih', 'Topik', 'Sentimen', 'Stance']
-    if 'username' in df_filtered.columns: cols_to_show.insert(0, 'username')
+    if 'username' in df_filtered.columns:
+        cols_to_show.insert(0, 'username')
     st.dataframe(df_filtered[cols_to_show].head(50), use_container_width=True, height=400)
-
 
 # ============================================================
 # 5. KONTEN UTAMA: METRIK RINGKASAN
@@ -259,43 +322,94 @@ with col_chart3:
 st.divider()
 
 # ============================================================
-# 7. WORDCLOUD
+# 7. WORDCLOUD: PER TOPIK -> SENTIMEN & STANCE SAJA
+#    (TIDAK ADA WORDCLOUD GABUNGAN TOPIK)
 # ============================================================
 st.markdown("### 🎨 Visualisasi Kata Dominan (Wordcloud per Topik)")
-tab_sentimen, tab_stance = st.tabs(["Wordcloud Sentimen (Positif/Negatif)", "Wordcloud Stance (Mendukung/Menentang)"])
+tab_sentimen, tab_stance = st.tabs([
+    "Wordcloud Sentimen (Positif/Negatif)",
+    "Wordcloud Stance (Mendukung/Menentang)"
+])
 
 with tab_sentimen:
     topik_tabs = st.tabs(list(TOPIK_MAP.values()))
     for i, t_tab in enumerate(topik_tabs):
-        topik_aktif = TOPIK_MAP[i+1]
+        topik_aktif = TOPIK_MAP[i + 1]
         with t_tab:
-            col_w1, col_w2 = st.columns(2)
             df_t = df_filtered[df_filtered['Topik'] == topik_aktif]
-            with col_w1: plot_wordcloud(' '.join(df_t[df_t['Sentimen'] == 'Positif']['teks_bersih']), f'Positif - {topik_aktif}', 'Blues')
-            with col_w2: plot_wordcloud(' '.join(df_t[df_t['Sentimen'] == 'Negatif']['teks_bersih']), f'Negatif - {topik_aktif}', 'Reds')
+            col_w1, col_w2 = st.columns(2)
+            with col_w1:
+                plot_wordcloud(
+                    ' '.join(df_t[df_t['Sentimen'] == 'Positif']['teks_bersih']),
+                    f'{topik_aktif} - POSITIF', 'Blues'
+                )
+            with col_w2:
+                plot_wordcloud(
+                    ' '.join(df_t[df_t['Sentimen'] == 'Negatif']['teks_bersih']),
+                    f'{topik_aktif} - NEGATIF', 'Reds'
+                )
 
 with tab_stance:
     topik_tabs = st.tabs(list(TOPIK_MAP.values()))
     for i, t_tab in enumerate(topik_tabs):
-        topik_aktif = TOPIK_MAP[i+1]
+        topik_aktif = TOPIK_MAP[i + 1]
         with t_tab:
-            col_w3, col_w4 = st.columns(2)
             df_t = df_filtered[df_filtered['Topik'] == topik_aktif]
-            with col_w3: plot_wordcloud(' '.join(df_t[df_t['Stance'] == 'Mendukung']['teks_bersih']), f'Mendukung - {topik_aktif}', 'Greens')
-            with col_w4: plot_wordcloud(' '.join(df_t[df_t['Stance'] == 'Menentang']['teks_bersih']), f'Menentang - {topik_aktif}', 'Oranges')
+            col_w3, col_w4 = st.columns(2)
+            with col_w3:
+                plot_wordcloud(
+                    ' '.join(df_t[df_t['Stance'] == 'Mendukung']['teks_bersih']),
+                    f'{topik_aktif} - MENDUKUNG', 'Greens'
+                )
+            with col_w4:
+                plot_wordcloud(
+                    ' '.join(df_t[df_t['Stance'] == 'Menentang']['teks_bersih']),
+                    f'{topik_aktif} - MENENTANG', 'Oranges'
+                )
 
 st.divider()
 
 # ============================================================
-# 8. HEATMAP GABUNGAN (PALING BAWAH)
+# 8. HEATMAP: TOPIK vs SENTIMEN & TOPIK vs STANCE
 # ============================================================
-st.markdown("### 🔥 Heatmap Topik vs Sentimen & Stance")
-df_filtered['Sentimen_Stance'] = df_filtered['Sentimen'] + " & " + df_filtered['Stance']
-ct_gabungan = pd.crosstab(df_filtered['Topik'], df_filtered['Sentimen_Stance'])
+st.markdown("### 🔥 Heatmap Topik vs Sentimen & Topik vs Stance")
 
-fig_heat_gabungan = go.Figure(data=go.Heatmap(
-    z=ct_gabungan.values, x=ct_gabungan.columns, y=ct_gabungan.index,
-    colorscale='RdBu_r', text=ct_gabungan.values, texttemplate="%{text}", textfont={"size": 16, "color": "black"}
-))
-fig_heat_gabungan.update_layout(xaxis_title='Kombinasi Sentimen & Stance', yaxis_title='Topik', height=450)
-st.plotly_chart(fig_heat_gabungan, use_container_width=True)
+col_heat1, col_heat2 = st.columns(2)
+
+with col_heat1:
+    ct_sentimen = pd.crosstab(df_filtered['Topik'], df_filtered['Sentimen'])
+    fig_heat_sentimen = go.Figure(data=go.Heatmap(
+        z=ct_sentimen.values,
+        x=ct_sentimen.columns,
+        y=ct_sentimen.index,
+        colorscale='RdBu_r',
+        text=ct_sentimen.values,
+        texttemplate="%{text}",
+        textfont={"size": 16, "color": "black"}
+    ))
+    fig_heat_sentimen.update_layout(
+        title='Topik vs Sentimen',
+        xaxis_title='Sentimen',
+        yaxis_title='Topik',
+        height=450
+    )
+    st.plotly_chart(fig_heat_sentimen, use_container_width=True)
+
+with col_heat2:
+    ct_stance = pd.crosstab(df_filtered['Topik'], df_filtered['Stance'])
+    fig_heat_stance = go.Figure(data=go.Heatmap(
+        z=ct_stance.values,
+        x=ct_stance.columns,
+        y=ct_stance.index,
+        colorscale='RdBu_r',
+        text=ct_stance.values,
+        texttemplate="%{text}",
+        textfont={"size": 16, "color": "black"}
+    ))
+    fig_heat_stance.update_layout(
+        title='Topik vs Stance',
+        xaxis_title='Stance',
+        yaxis_title='Topik',
+        height=450
+    )
+    st.plotly_chart(fig_heat_stance, use_container_width=True)
