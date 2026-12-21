@@ -191,7 +191,7 @@ def plot_wordcloud(text, title, colormap, faktor_gelap=0.45):
 # 3. HEADER
 # ============================================================
 st.markdown('<div class="main-title">Dashboard Analisis Opini Program Kopdes Merah Putih</div>', unsafe_allow_html=True)
-st.markdown('<div class="sub-title">Visualisasi Data Twitter/X (LDA Topik, Mltilabel Sentimen dan Stance)</div>', unsafe_allow_html=True)
+st.markdown('<div class="sub-title">Visualisasi Data Twitter/X (LDA Topik, Multilabel Sentimen dan Stance)</div>', unsafe_allow_html=True)
 
 # ============================================================
 # 4. SIDEBAR
